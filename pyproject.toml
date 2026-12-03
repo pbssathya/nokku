@@ -9,8 +9,8 @@ description = "Conversational decision-support companion grown through living us
 requires-python = ">=3.10"
 dependencies = [
     "gooleos-banyan @ git+https://github.com/pbssathya/banyan.git@f9b7fcc126ddaeebc12740bf2c62ee97d88adbed",
-    "collector @ git+https://github.com/pbssathya/collector.git@e2bdedbd465104c7e11824bc94fb535482aedcc6",
-    "cossse @ git+https://github.com/pbssathya/cossse.git@fa0781789e8248c61d71a37bfdb1756bd1f88ae1",
+    "collector @ git+https://github.com/pbssathya/collector.git@ece9cf7a806e6b11648184eb7433dc76b739fc1b",
+    "cossse @ git+https://github.com/pbssathya/cossse.git@014141aa174875fd1ac1dd011da8d7b4b1c32da3",
     "skyfield==1.55",
     "skyfield-data==7.0.0",
 ]

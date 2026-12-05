@@ -379,5 +379,174 @@ class GovernmentRecoveryBatchTests(unittest.TestCase):
 
 
 
+class GovernmentRecoveryIntegrityTests(unittest.TestCase):
+
+    def test_conflicting_publication_identity(self):
+        from dataclasses import replace
+        import hashlib
+
+        fixture = GovernmentRecoveryMemoryTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+
+        fixture.recover()
+
+        from nokku.lottery.kerala.government_recovery import (
+            recover_document,
+        )
+
+        from nokku.memory_flow import discover_preserved_values
+
+        discovery = discover_preserved_values(
+            fixture.memory, requester="photosynthesis"
+        )
+
+        validation = discovery.values[0]["body"]["validation"]
+
+        document = replace(
+            fixture.document,
+            content=b"different-publication-bytes",
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError, "Conflicting publication identity"
+        ):
+            recover_document(
+                fixture.memory,
+                document,
+                document_sha256=hashlib.sha256(
+                    document.content
+                ).hexdigest(),
+                prize_sha256=validation["prize_sha256"],
+                draw_code=validation["draw_code"],
+                draw_date=date.fromisoformat(
+                    validation["draw_date"]
+                ),
+                cutoff=date.fromisoformat(
+                    validation["cutoff"]
+                ),
+                ingest=fixture.ingest,
+            )
+
+        self.assertEqual(len(fixture.memory.receipts()), 1)
+
+
+    def test_corrupted_preserved_evidence_stops_recovery(self):
+        from copy import deepcopy
+        from dataclasses import replace
+        from unittest.mock import patch
+        from nokku.memory_flow import discover_preserved_values
+
+        fixture = GovernmentRecoveryMemoryTests()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+
+        fixture.recover()
+
+        discovery = discover_preserved_values(
+            fixture.memory, requester="photosynthesis"
+        )
+
+        values = deepcopy(discovery.values)
+
+        values[0]["body"]["validation"]["prize_sha256"] = (
+            "0" * 64
+        )
+
+        corrupted = replace(discovery, values=values)
+
+        with patch(
+            "nokku.memory_flow.discover_preserved_values",
+            return_value=corrupted,
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError, "Preserved evidence integrity failure"
+            ):
+                fixture.recover()
+
+        self.assertEqual(len(fixture.memory.receipts()), 1)
+
+
+class GovernmentRecoveryReceiptLineageTests(unittest.TestCase):
+
+    def setUp(self):
+        self.fixture = GovernmentRecoveryMemoryTests()
+        self.fixture.setUp()
+        self.addCleanup(self.fixture.doCleanups)
+
+    def test_reuse_retains_original_memory_receipt(self):
+        original = self.fixture.recover()
+        reused = self.fixture.recover()
+
+        self.assertEqual(original["status"], "preserved")
+        self.assertEqual(reused["status"], "reused")
+
+        for field in (
+            "memory_id",
+            "memory_sha256",
+            "meaning_id",
+        ):
+            self.assertEqual(
+                reused[field], original[field]
+            )
+
+        self.assertEqual(
+            len(self.fixture.memory.receipts()), 1
+        )
+
+    def test_incomplete_identity_mapping_stops_reuse(self):
+        from dataclasses import replace
+        from unittest.mock import patch
+        from nokku.memory_flow import discover_preserved_values
+
+        self.fixture.recover()
+
+        discovery = discover_preserved_values(
+            self.fixture.memory,
+            requester="photosynthesis",
+        )
+
+        incomplete = replace(
+            discovery,
+            attempted_memory_ids=(),
+        )
+
+        with patch(
+            "nokku.memory_flow.discover_preserved_values",
+            return_value=incomplete,
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "Incomplete Memory identity mapping",
+            ):
+                self.fixture.recover()
+
+    def test_missing_original_receipt_stops_reuse(self):
+        from unittest.mock import patch
+        from nokku.memory_flow import discover_preserved_values
+
+        self.fixture.recover()
+
+        discovery = discover_preserved_values(
+            self.fixture.memory,
+            requester="photosynthesis",
+        )
+
+        with patch(
+            "nokku.memory_flow.discover_preserved_values",
+            return_value=discovery,
+        ):
+            with patch.object(
+                type(self.fixture.memory),
+                "receipts",
+                return_value=(),
+            ):
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "Original Memory receipt unavailable",
+                ):
+                    self.fixture.recover()
+
+
 if __name__ == "__main__":
     unittest.main()
